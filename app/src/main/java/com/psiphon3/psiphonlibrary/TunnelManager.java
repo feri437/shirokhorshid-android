@@ -153,6 +153,7 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
         List<String> customTunnelProtocols = new ArrayList<>(); // used when protocolSelection is "custom"
         String cdnFrontingCustomIpList = "";
         String cdnFrontingCustomSni = "";
+        boolean cdnFrontingOnlyMyIps = true;
         boolean beastMode = true; // aggressive establishment: try all protocols on all servers
         int beastModeWorkers = 30; // parallel connection attempts in beast mode
         String conduitMode = "auto"; // "auto", "shirokhorshid", or "public"
@@ -504,6 +505,9 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
             tunnelConfig.cdnFrontingCustomSni = multiProcessPreferences
                     .getString(getContext().getString(R.string.cdnFrontingCustomSniPreference),
                             "");
+            tunnelConfig.cdnFrontingOnlyMyIps = multiProcessPreferences
+                    .getBoolean(getContext().getString(R.string.cdnFrontingOnlyMyIpsPreference),
+                            true);
             tunnelConfig.beastMode = multiProcessPreferences
                     .getBoolean(getContext().getString(R.string.beastModePreference),
                             true);
@@ -1445,56 +1449,6 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
         return override;
     }
 
-    private static JSONArray makeEdgeVerifyServerNames(String ipAddress, String sniServerName) {
-        JSONArray verifyServerNames = new JSONArray();
-        Set<String> addedNames = new HashSet<>();
-
-        putUniqueString(verifyServerNames, addedNames, sniServerName);
-        putUniqueString(verifyServerNames, addedNames, ipAddress);
-        putUniqueString(verifyServerNames, addedNames, "a248.e.akamai.net");
-        putUniqueString(verifyServerNames, addedNames, "a.akamaized.net");
-        putUniqueString(verifyServerNames, addedNames, "a.akamaized-staging.net");
-        putUniqueString(verifyServerNames, addedNames, "a.akamaihd.net");
-        putUniqueString(verifyServerNames, addedNames, "a.akamaihd-staging.net");
-        putUniqueString(verifyServerNames, addedNames, "www.akamai.com");
-
-        return verifyServerNames;
-    }
-
-    private static void putUniqueString(JSONArray array, Set<String> values, String value) {
-        if (!TextUtils.isEmpty(value) && values.add(value)) {
-            array.put(value);
-        }
-    }
-
-    private static JSONObject makeEdgeCdnFrontingOverride(
-            String overrideID,
-            String ipAddress,
-            String customSni) throws JSONException {
-
-        String sniServerName = TextUtils.isEmpty(customSni) ? ipAddress : customSni;
-
-        return makeCdnFrontingOverride(
-                overrideID,
-                null,
-                jsonArray(".*"),
-                ipAddress,
-                sniServerName,
-                makeEdgeVerifyServerNames(ipAddress, sniServerName),
-                jsonArray("http/1.1"));
-    }
-
-    private static void putEdgeCdnFrontingOverride(
-            JSONArray overrides,
-            Set<String> dialAddresses,
-            String overrideID,
-            String ipAddress,
-            String customSni) throws JSONException {
-        if (dialAddresses.add(ipAddress)) {
-            overrides.put(makeEdgeCdnFrontingOverride(overrideID, ipAddress, customSni));
-        }
-    }
-
     private static List<String> parseCdnFrontingCustomIpCandidates(String customIpList) {
         ArrayList<String> ipCandidates = new ArrayList<>();
         if (TextUtils.isEmpty(customIpList)) {
@@ -1503,7 +1457,7 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
 
         Set<String> seen = new HashSet<>();
         for (String entry : customIpList.split("[\\s,;]+")) {
-            String ipCandidate = entry.trim();
+            String ipCandidate = normalizeIpCandidate(entry.trim());
             if (ipCandidate.isEmpty() ||
                     (!isValidIPv4Address(ipCandidate) && !isValidIPv4Cidr(ipCandidate))) {
                 continue;
@@ -1536,12 +1490,26 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
         return sniServerNames;
     }
 
-    private static String normalizeCdnFrontingCustomSni(String customSni) {
-        List<String> sniServerNames = parseCdnFrontingCustomSniList(customSni);
-        if (sniServerNames.isEmpty()) {
-            return "";
+    // Accept "IP:port" as entered by users; the dial port comes from the
+    // tunnel protocol, so only the IP part is kept. Previously such
+    // entries were silently dropped and never tested.
+    private static String normalizeIpCandidate(String candidate) {
+        int colon = candidate.lastIndexOf(':');
+        if (colon > 0 && candidate.indexOf(':') == colon) {
+            String host = candidate.substring(0, colon);
+            String port = candidate.substring(colon + 1);
+            if (isValidIPv4Address(host) && !port.isEmpty() && port.length() <= 5) {
+                try {
+                    int portNumber = Integer.parseInt(port);
+                    if (portNumber >= 1 && portNumber <= 65535) {
+                        return host;
+                    }
+                } catch (NumberFormatException e) {
+                    return candidate;
+                }
+            }
         }
-        return sniServerNames.get(0);
+        return candidate;
     }
 
     private static boolean isValidIPv4Address(String ipAddress) {
@@ -1645,25 +1613,32 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
             String customIpList,
             String customSni) throws JSONException {
         List<String> ipCandidates = parseCdnFrontingCustomIpCandidates(customIpList);
-        if (ipCandidates.isEmpty()) {
+        List<String> sniServerNames = parseCdnFrontingCustomSniList(customSni);
+        if (ipCandidates.isEmpty() && sniServerNames.isEmpty()) {
             return null;
         }
 
         JSONObject spec = new JSONObject();
-        spec.put("IPCandidates", makeStringArray(ipCandidates));
-
-        List<String> sniServerNames = parseCdnFrontingCustomSniList(customSni);
+        if (!ipCandidates.isEmpty()) {
+            spec.put("IPCandidates", makeStringArray(ipCandidates));
+        }
         if (!sniServerNames.isEmpty()) {
             spec.put("SNIServerNames", makeStringArray(sniServerNames));
         }
+        // Exact: test the entered IP/SNI pairs in order, with no implicit
+        // no-SNI variant and no shuffle. With SNI only, core replaces the
+        // built-in SNI names with these.
+        spec.put("Exact", true);
 
         return spec;
     }
 
-    private static JSONArray makeCdnFrontingDialOverrides(String customSni) throws JSONException {
+    private static JSONArray makeCdnFrontingDialOverrides() throws JSONException {
+        // Only the Fastly provider override remains here. The old hardcoded
+        // Akamai edge IPs duplicated the core built-in legacy set and, worse,
+        // applied only the user's first SNI to them; user IP/SNI pairs are
+        // now tested exactly via FrontedMeekCDNScanSpec instead.
         JSONArray overrides = new JSONArray();
-        Set<String> edgeDialAddresses = new HashSet<>();
-        String edgeSni = normalizeCdnFrontingCustomSni(customSni);
 
         JSONArray fastlyVerifyServerNames = jsonArray(
                 "www.python.org",
@@ -1694,35 +1669,25 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
                 fastlyVerifyServerNames,
                 fastlyALPNProtocols));
 
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-a-1", "23.215.0.206", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-a-2", "23.215.0.203", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-b-1", "23.212.250.91", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-b-2", "23.212.250.78", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-c-1", "23.12.147.13", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-c-2", "23.12.147.29", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-d-1", "23.73.207.8", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-d-2", "23.73.207.15", edgeSni);
-        putEdgeCdnFrontingOverride(
-                overrides, edgeDialAddresses, "edge-original", "92.123.102.43", edgeSni);
-
         return overrides;
     }
 
     private static void putCdnFrontingConfig(
             JSONObject json,
             Config tunnelConfig) throws JSONException {
-        json.put("FrontedMeekDialOverrides", makeCdnFrontingDialOverrides(
-                tunnelConfig.cdnFrontingCustomSni));
-        json.put("FrontedMeekDialOverridesProbability", 1.0);
-        json.put("FrontedMeekCDNScanUseBuiltInSpec", true);
+        boolean hasCustomIps = !parseCdnFrontingCustomIpCandidates(
+                tunnelConfig.cdnFrontingCustomIpList).isEmpty();
+        boolean hasCustomSni = !parseCdnFrontingCustomSniList(
+                tunnelConfig.cdnFrontingCustomSni).isEmpty();
+        boolean onlyMyIps = tunnelConfig.cdnFrontingOnlyMyIps && hasCustomIps;
+
+        if (!onlyMyIps && !hasCustomSni) {
+            json.put("FrontedMeekDialOverrides", makeCdnFrontingDialOverrides());
+        }
+        // Built-in scan is off only when the user entered IPs and chose
+        // "Only my CDN IPs"; otherwise user candidates are tested first and
+        // the built-in corpus is the fallback.
+        json.put("FrontedMeekCDNScanUseBuiltInSpec", !onlyMyIps);
 
         JSONObject scanSpec = makeCdnFrontingScanSpec(
                 tunnelConfig.cdnFrontingCustomIpList,
@@ -2167,11 +2132,47 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
                 // CDN fronting scan notices
                 if (message.contains("cdn fronting scan active (mode:")) {
                     java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
-                            "\\(mode: ([^,]+), workers: (\\d+)(?:, candidates: \\d+, sni: \\d+)?\\)");
+                            "\\(mode: ([^,]+), workers: (\\d+)(?:, user candidates: (\\d+), built-in candidates: (\\d+))?\\)");
                     java.util.regex.Matcher matcher = pattern.matcher(message);
                     if (matcher.find()) {
                         MyLog.i(R.string.cdn_fronting_scan_active, MyLog.Sensitivity.NOT_SENSITIVE,
-                                matcher.group(1), matcher.group(2));
+                                matcher.group(1), matcher.group(2),
+                                matcher.group(3) != null ? matcher.group(3) : "0",
+                                matcher.group(4) != null ? matcher.group(4) : "0");
+                        return;
+                    }
+                }
+                else if (message.contains("cdn fronting scan user candidate (attempt:")) {
+                    java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                            "\\(attempt: (\\d+)/(\\d+), ip: ([^,]+), sni: ([^)]+)\\)");
+                    java.util.regex.Matcher matcher = pattern.matcher(message);
+                    if (matcher.find()) {
+                        String sniServerName = matcher.group(4);
+                        if ("none".equals(sniServerName)) {
+                            sniServerName = getContext().getString(R.string.cdn_fronting_scan_no_sni);
+                        }
+                        MyLog.i(R.string.cdn_fronting_scan_user_candidate,
+                                MyLog.Sensitivity.SENSITIVE_FORMAT_ARGS,
+                                matcher.group(1), matcher.group(2),
+                                unescapeRedactionSafeIPAddress(matcher.group(3)),
+                                sniServerName);
+                        return;
+                    }
+                }
+                else if (message.contains("cdn fronting scan user candidate result (result:")) {
+                    java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                            "\\(result: ([^,]+), ip: ([^,]+), sni: ([^)]+)\\)");
+                    java.util.regex.Matcher matcher = pattern.matcher(message);
+                    if (matcher.find()) {
+                        String sniServerName = matcher.group(3);
+                        if ("none".equals(sniServerName)) {
+                            sniServerName = getContext().getString(R.string.cdn_fronting_scan_no_sni);
+                        }
+                        MyLog.i(R.string.cdn_fronting_scan_user_result,
+                                MyLog.Sensitivity.SENSITIVE_FORMAT_ARGS,
+                                matcher.group(1),
+                                unescapeRedactionSafeIPAddress(matcher.group(2)),
+                                sniServerName);
                         return;
                     }
                 }

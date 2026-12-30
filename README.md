@@ -1,4 +1,6 @@
-# Shir o Khorshid
+# Shirokhorshid WallWeb Edition
+
+Fork of Shir o Khorshid with CDN fronting fixes: user-entered IP/SNI pairs are tested first and exactly as entered, with an "Only my CDN IPs" option to disable the built-in scan list.
 
 An unofficial, independently maintained build of the [Psiphon](https://psiphon.ca) open-source Android client.
 

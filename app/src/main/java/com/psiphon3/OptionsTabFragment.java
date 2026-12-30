@@ -484,6 +484,15 @@ public class OptionsTabFragment extends PsiphonPreferenceFragmentCompat {
             return true;
         }
 
+        boolean cdnFrontingOnlyMyIpsNew =
+                prefs.getBoolean(getString(R.string.cdnFrontingOnlyMyIpsPreference), true);
+        boolean cdnFrontingOnlyMyIpsCurrent =
+                multiProcessPreferences.getBoolean(
+                        getString(R.string.cdnFrontingOnlyMyIpsPreference), true);
+        if (cdnFrontingOnlyMyIpsCurrent != cdnFrontingOnlyMyIpsNew) {
+            return true;
+        }
+
         // check if disable timeouts setting has changed
         boolean disableTimeoutsNewPreference =
                 prefs.getBoolean(getString(R.string.disableTimeoutsPreference), false);
@@ -618,6 +627,7 @@ public class OptionsTabFragment extends PsiphonPreferenceFragmentCompat {
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.customTunnelProtocolsPreference), getString(R.string.customTunnelProtocolsPreference)),
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.cdnFrontingCustomIpListPreference), getString(R.string.cdnFrontingCustomIpListPreference)),
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.cdnFrontingCustomSniPreference), getString(R.string.cdnFrontingCustomSniPreference)),
+                new SharedPreferencesImport(requireContext(), prefName, getString(R.string.cdnFrontingOnlyMyIpsPreference), getString(R.string.cdnFrontingOnlyMyIpsPreference)),
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.beastModePreference), getString(R.string.beastModePreference)),
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.beastModeWorkersPreference), getString(R.string.beastModeWorkersPreference)),
                 new SharedPreferencesImport(requireContext(), prefName, getString(R.string.conduitModePreference), getString(R.string.conduitModePreference)),

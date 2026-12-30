@@ -92,6 +92,12 @@
             android:inputType="textMultiLine|textNoSuggestions"
             android:summary="@string/cdnFrontingCustomSniPreferenceSummary"
             android:title="@string/cdnFrontingCustomSniPreferenceTitle" />
+        <SwitchPreference
+            android:key="@string/cdnFrontingOnlyMyIpsPreference"
+            android:summaryOn="@string/cdnFrontingOnlyMyIpsPreferenceSummaryOn"
+            android:summaryOff="@string/cdnFrontingOnlyMyIpsPreferenceSummaryOff"
+            android:title="@string/cdnFrontingOnlyMyIpsPreferenceTitle"
+            android:defaultValue="true" />
     </PreferenceCategory>
     <PreferenceCategory
         android:key="conduitCategory"

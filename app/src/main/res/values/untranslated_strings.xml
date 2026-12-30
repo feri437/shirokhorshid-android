@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Shir o Khorshid</string>
+    <string name="app_name">Shirokhorshid WallWeb Edition</string>
     <string name="nfc_emulation_service_description" translatable="false">Shir o Khorshid HCE service</string>
     <string name="psiphon_nfc_aid_description" translatable="false">Shir o Khorshid NFC AID</string>
 

@@ -234,6 +234,10 @@
   <string name="cdnFrontingCustomSniPreferenceSummaryConfigured">SNI در حال استفاده: %1$s</string>
   <string name="cdnFrontingCustomSniPreferenceSummaryConfiguredMultiple">استفاده از %1$d نام میزبان SNI</string>
   <string name="cdnFrontingCustomSniPreferenceSummaryInvalid">هیچ نام میزبان معتبری پیدا نشد؛ فهرست SNI نادیده گرفته می‌شود</string>
+  <string name="cdnFrontingOnlyMyIpsPreferenceTitle">فقط ای‌پی‌های CDN من</string>
+  <string name="cdnFrontingOnlyMyIpsPreferenceSummaryOn">فقط ای‌پی‌های بالا تست می‌شوند؛ فهرست داخلی خاموش است</string>
+  <string name="cdnFrontingOnlyMyIpsPreferenceSummaryOff">ای‌پی‌های شما اول تست می‌شوند، بعد فهرست داخلی</string>
+  <string name="cdnFrontingCustomIpListPreferenceSummaryInvalid">هیچ ای‌پی/CIDR معتبری پیدا نشد؛ فهرست ای‌پی نادیده گرفته می‌شود</string>
   <string name="beastModePreferenceTitle">حالت قدرتمند</string>
   <string name="beastModePreferenceSummaryOn">اتصال تهاجمی: همه پروتکل‌ها را روی هر سرور امتحان می‌کند</string>
   <string name="beastModePreferenceSummaryOff">اتصال عادی: پروتکل‌ها را به‌صورت تصادفی برای هر سرور انتخاب می‌کند</string>

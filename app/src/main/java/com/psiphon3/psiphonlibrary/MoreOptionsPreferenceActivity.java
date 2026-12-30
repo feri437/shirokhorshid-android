@@ -210,6 +210,14 @@ public class MoreOptionsPreferenceActivity extends LocalizedActivities.AppCompat
                 });
             }
 
+            SwitchPreference cdnFrontingOnlyMyIpsSwitch =
+                    (SwitchPreference) preferences.findPreference(
+                            getString(R.string.cdnFrontingOnlyMyIpsPreference));
+            if (cdnFrontingOnlyMyIpsSwitch != null) {
+                cdnFrontingOnlyMyIpsSwitch.setChecked(preferenceGetter.getBoolean(
+                        getString(R.string.cdnFrontingOnlyMyIpsPreference), true));
+            }
+
             // Beast mode (aggressive establishment)
             SwitchPreference beastModeSwitch =
                     (SwitchPreference) preferences.findPreference(getString(R.string.beastModePreference));
@@ -360,7 +368,10 @@ public class MoreOptionsPreferenceActivity extends LocalizedActivities.AppCompat
 
         private void updateCdnFrontingCustomIpSummary(EditTextPreference preference, String value) {
             int count = countCdnFrontingIpEntries(value);
-            if (count > 0) {
+            if (count == 0 && !TextUtils.isEmpty(value) && !TextUtils.isEmpty(value.trim())) {
+                preference.setSummary(getString(
+                        R.string.cdnFrontingCustomIpListPreferenceSummaryInvalid));
+            } else if (count > 0) {
                 preference.setSummary(getString(
                         R.string.cdnFrontingCustomIpListPreferenceSummaryConfigured, count));
             } else {
@@ -375,6 +386,11 @@ public class MoreOptionsPreferenceActivity extends LocalizedActivities.AppCompat
             int count = 0;
             for (String entry : value.split("[\\s,;]+")) {
                 String candidate = entry.trim();
+                int colon = candidate.lastIndexOf(':');
+                if (colon > 0 && candidate.indexOf(':') == colon &&
+                        isValidIPv4Address(candidate.substring(0, colon))) {
+                    candidate = candidate.substring(0, colon);
+                }
                 if (isValidIPv4Address(candidate) || isValidIPv4Cidr(candidate)) {
                     count++;
                 }

@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <resources>
-  <string name="app_name">شیر و خورشید</string>
+  <string name="app_name">شیر و خورشید — نسخه WallWeb</string>
   <string name="clear_logs">پاک کردن لاگ‌ها</string>
   <string name="StatusActivity.VpnRevokedTitle">VPN شیر و خورشید متوقف شده است</string>
   <string name="StatusActivity.VpnRevokedMessage">وی‌پی‌ان شیر و خورشید توسط شما یا یک اپ دیگر قطع شد. چندین اپ وی‌پی‌ان نمی‌توانند هم زمان با هم اجرا شوند. بررسی کنید که آیا اپ وی‌پی‌ان دیگری نصب شده و در حال اجرا است.</string>
